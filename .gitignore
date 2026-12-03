@@ -7,8 +7,9 @@ conf.env*
 __pycache__/
 *.py[cod]
 
-# Virtual environment (created by auto_setup.py)
-venv/
+# Virtual environment (created by auto_setup.py), plus renamed/backup copies
+# such as venv.py312-old/
+venv*/
 
 # Debug output (raw eClass/CAS pages)
 cas_debug.html
