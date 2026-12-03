@@ -87,7 +87,7 @@ def choose(question, options, default=1):
         answer = input(f"Choice [{default}]: ").strip()
         if not answer:
             return default
-        if answer.isdigit() and 1 <= int(answer) <= len(options):
+        if answer.isascii() and answer.isdigit() and 1 <= int(answer) <= len(options):
             return int(answer)
         print(f"  Please enter a number from 1 to {len(options)}.")
 
@@ -545,7 +545,8 @@ def ask_schedule(cfg):
     labels = [f"Every {h} hour{'s' if h > 1 else ''}" for h in SCHEDULE_PRESETS]
     labels.append("Custom number of hours")
     default = (SCHEDULE_PRESETS.index(int(current)) + 1
-               if current.isdigit() and int(current) in SCHEDULE_PRESETS else len(labels))
+               if current.isascii() and current.isdigit() and int(current) in SCHEDULE_PRESETS
+               else len(labels))
     pick = choose("\nHow often should the bot scan eClass? (fixed clock times, e.g. every\n"
                   "6 hours = 00:00, 06:00, 12:00, 18:00; missed scans are caught up)",
                   labels, default=default)

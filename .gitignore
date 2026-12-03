@@ -32,6 +32,7 @@ certs/
 tests/FINDINGS.md
 tests/VERIFY.md
 tests/LOG.md
+tests/PASSES.md
 
 # Windows
 Thumbs.db
