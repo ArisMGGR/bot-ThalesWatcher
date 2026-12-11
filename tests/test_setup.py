@@ -189,6 +189,58 @@ class HandBackTest(unittest.TestCase):
             self.assertEqual(victim.stat().st_uid, 0)  # the link changed, not its target
 
 
+class ServiceRestartTest(unittest.TestCase):
+    """Setup only waits for the service when it really was (re)started with
+    the new settings; otherwise it says how to apply them."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.unit = pathlib.Path(tmp.name) / "thales-bot.service"
+        self.unit.write_text("[Unit]\n")  # installed by an earlier setup
+        systemd = types.SimpleNamespace(Path=lambda p: types.SimpleNamespace(is_dir=lambda: True))
+        self.watched = []
+        for patcher in (mock.patch.object(auto_setup, "SERVICE_UNIT", self.unit),
+                        mock.patch.object(auto_setup, "CA_BUNDLE", self.unit),  # "bundle present"
+                        mock.patch.object(auto_setup, "pathlib", systemd),
+                        mock.patch.object(auto_setup.shutil, "which", lambda tool: f"/usr/bin/{tool}"),
+                        mock.patch.object(auto_setup, "as_root", lambda cmd: cmd),
+                        mock.patch.object(auto_setup, "watch_startup",
+                                          lambda mark: self.watched.append(mark) or True)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def setup(self, answer, install_code=0):
+        """setup_service then first_run; returns ((installed, restarted), output)."""
+        ran = subprocess.CompletedProcess([], install_code, "", "")
+        out = io.StringIO()
+        with mock.patch("builtins.input", return_value=answer), \
+                mock.patch.object(auto_setup, "run", return_value=ran), \
+                contextlib.redirect_stdout(out):
+            result = auto_setup.setup_service("python3")
+            auto_setup.first_run("python3", *result, "telegram", (None, 0))
+        return result, out.getvalue()
+
+    def test_declined_restart_prints_the_restart_command(self):
+        result, out = self.setup("n")
+        self.assertEqual(result, (True, False))
+        self.assertEqual(self.watched, [])  # no 30 s wait for a start that never happens
+        self.assertIn("sudo systemctl restart thales-bot.service", out)
+        self.assertNotIn("didn't report ready", out)
+
+    def test_failed_install_prints_the_restart_command(self):
+        result, out = self.setup("y", install_code=1)
+        self.assertEqual(result, (True, False))
+        self.assertEqual(self.watched, [])
+        self.assertIn("sudo systemctl restart thales-bot.service", out)
+
+    def test_restart_waits_for_the_service(self):
+        result, out = self.setup("y")
+        self.assertEqual(result, (True, True))
+        self.assertEqual(len(self.watched), 1)
+        self.assertIn("The service is running", out)
+
+
 class UninstallWithoutSystemdTest(unittest.TestCase):
     def test_old_cron_entry_is_removed_without_systemctl(self):
         cron = ["0 */6 * * * cd /srv/tw && python3 thales_bot.py\n"]
